@@ -116,7 +116,7 @@ test_that("ntl_gini_units validates arguments and filters Parquet with arrow", {
     within_contribution = c(0.1, 0.1, 0.2),
     stringsAsFactors = FALSE
   )
-  arrow::write_parquet(sample_df, file.path(tmp_dir, "gini_by_unit_adm1.parquet"))
+  arrow::write_parquet(sample_df, file.path(tmp_dir, "gini_by_unit_adm1.parquet"), compression = "uncompressed")
 
   res <- ntl_gini_units(
     level = "adm1", iso3 = "TUN", years = 2024L,
@@ -325,7 +325,7 @@ test_that("shapefile mapping functions return ggplot objects", {
     within_contribution = c(0.05, 0.15),
     stringsAsFactors = FALSE
   )
-  arrow::write_parquet(sample_df, file.path(tmp_dir, "gini_by_unit_adm1.parquet"))
+  arrow::write_parquet(sample_df, file.path(tmp_dir, "gini_by_unit_adm1.parquet"), compression = "uncompressed")
   unit_sf <- sf::st_sf(
     GID_1 = c("U1", "U2"),
     geometry = sf::st_sfc(poly1, poly2, crs = 4326)
@@ -472,10 +472,24 @@ test_that("cache functions handle custom and nonexistent directories", {
 })
 
 test_that("ntl_gini_top_units handles edge cases and validations", {
+  skip_if_not_installed("arrow")
   expect_error(ntl_gini_top_units(iso3 = c("TUN", "MAR")), "single country code")
   expect_error(ntl_gini_top_units(iso3 = "TUN", year = 2020:2021), "single calendar year")
+
+  tmp_dir <- file.path(tempdir(), "test_top_units_local")
+  dir.create(tmp_dir, showWarnings = FALSE)
+  on.exit(unlink(tmp_dir, recursive = TRUE), add = TRUE)
+  sample_df <- data.frame(
+    iso3 = "TUN", year = 2024L, level = "adm1",
+    gid = "G1", name = "A", n_pixels = 10L,
+    mean_radiance = 2.0, pop_share = 0.5, value_share = 0.5,
+    gini = 0.3, within_contribution = 0.1,
+    stringsAsFactors = FALSE
+  )
+  arrow::write_parquet(sample_df, file.path(tmp_dir, "gini_by_unit_adm1.parquet"), compression = "uncompressed")
+
   # empty result
-  res_empty <- ntl_gini_top_units(iso3 = "NONEXISTENT", year = 2024L)
+  res_empty <- ntl_gini_top_units(iso3 = "NONEXISTENT", year = 2024L, data_dir = tmp_dir, download = FALSE)
   expect_equal(nrow(res_empty), 0L)
 })
 
@@ -578,11 +592,24 @@ test_that("plot helper functions cover edge cases", {
   expect_equal(.get_unit_label("UNKNOWN", "adm1", plural = TRUE), "ADM1 units")
   expect_equal(.get_unit_label("UNKNOWN", "adm1", plural = FALSE), "ADM1 unit")
 
+  tmp_dir <- file.path(tempdir(), "test_plot_scatter_local")
+  dir.create(tmp_dir, showWarnings = FALSE)
+  on.exit(unlink(tmp_dir, recursive = TRUE), add = TRUE)
+  sample_df <- data.frame(
+    iso3 = c("TUN", "TUN"), year = c(2024L, 2024L), level = c("adm1", "adm1"),
+    gid = c("G1", "G2"), name = c("Tunis", "Sfax"),
+    n_pixels = c(100L, 120L), mean_radiance = c(2.5, 1.8),
+    pop_share = c(0.6, 0.4), value_share = c(0.65, 0.35),
+    gini = c(0.32, 0.41), within_contribution = c(0.1, 0.12),
+    stringsAsFactors = FALSE
+  )
+  arrow::write_parquet(sample_df, file.path(tmp_dir, "gini_by_unit_adm1.parquet"), compression = "uncompressed")
+
   # Validation errors in plots
   expect_error(ntl_gini_plot_decomp(iso3 = "NONEXISTENT", level = "adm1", years = 2024), "No rows match")
   expect_error(ntl_gini_plot_levels(iso3 = "NONEXISTENT", years = 2024), "No rows match")
   expect_error(ntl_gini_plot_scatter(iso3 = "NONEXISTENT", level = "adm1", year = 2024), "No non-missing rows")
-  expect_error(ntl_gini_plot_unit_scatter(iso3 = "NONEXISTENT", level = "adm1", year = 2024))
+  expect_error(ntl_gini_plot_unit_scatter(iso3 = "NONEXISTENT", level = "adm1", year = 2024, data_dir = tmp_dir, download = FALSE))
 
   # ntl_gini_plot_levels single vs multi country
   p_lev_tun <- ntl_gini_plot_levels(iso3 = "TUN", years = 2020:2024)
@@ -593,13 +620,13 @@ test_that("plot helper functions cover edge cases", {
   expect_s3_class(p_ser, "ggplot")
 
   # ntl_gini_plot_unit_scatter color = none
-  p_scat <- ntl_gini_plot_unit_scatter(iso3 = "TUN", level = "adm1", year = 2024, color = "none")
+  p_scat <- ntl_gini_plot_unit_scatter(iso3 = "TUN", level = "adm1", year = 2024, color = "none", data_dir = tmp_dir, download = FALSE)
   expect_s3_class(p_scat, "ggplot")
 
   # ntl_gini_plot_unit_scatter with mean_radiance on x and y (log scales)
-  p_scat_x <- ntl_gini_plot_unit_scatter(iso3 = "TUN", level = "adm1", year = 2024, x = "mean_radiance", y = "gini")
+  p_scat_x <- ntl_gini_plot_unit_scatter(iso3 = "TUN", level = "adm1", year = 2024, x = "mean_radiance", y = "gini", data_dir = tmp_dir, download = FALSE)
   expect_s3_class(p_scat_x, "ggplot")
-  p_scat_y <- ntl_gini_plot_unit_scatter(iso3 = "TUN", level = "adm1", year = 2024, x = "gini", y = "mean_radiance")
+  p_scat_y <- ntl_gini_plot_unit_scatter(iso3 = "TUN", level = "adm1", year = 2024, x = "gini", y = "mean_radiance", data_dir = tmp_dir, download = FALSE)
   expect_s3_class(p_scat_y, "ggplot")
 })
 
@@ -632,7 +659,7 @@ test_that("ntl_gini_units and ntl_gini_monthly download pipelines are covered vi
       expect_s3_class(res_u, "tbl_df")
     },
     download.file = function(url, destfile, ...) {
-      arrow::write_parquet(dummy_df, destfile)
+      arrow::write_parquet(dummy_df, destfile, compression = "uncompressed")
       0L
     },
     .package = "utils"
@@ -646,7 +673,7 @@ test_that("ntl_gini_units and ntl_gini_monthly download pipelines are covered vi
       expect_s3_class(res_m, "tbl_df")
     },
     download.file = function(url, destfile, ...) {
-      arrow::write_parquet(dummy_m_df, destfile)
+      arrow::write_parquet(dummy_m_df, destfile, compression = "uncompressed")
       0L
     },
     .package = "utils"
