@@ -1,7 +1,11 @@
 #' Internal fast Gini index calculation
 #' @keywords internal
 .fast_gini <- function(x, na.rm = TRUE) {
-  if (na.rm) x <- x[!is.na(x)]
+  if (na.rm) {
+    x <- x[!is.na(x)]
+  } else if (anyNA(x)) {
+    return(NA_real_)
+  }
   n <- length(x)
   if (n < 2L) return(0.0)
   s <- sum(x)
